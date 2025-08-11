@@ -1,0 +1,152 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+  <meta charset="UTF-8" />
+  <title>自習室 入退室 - カメラ起動</title>
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <style>
+    /* 画面全体を黒にして中央寄せ */
+    html, body {
+      height: 100%;
+      margin: 0;
+      background: #000;
+      font-family: system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial, "Noto Sans JP", sans-serif;
+    }
+    .wrap {
+      height: 100%;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+    }
+
+    /* 中央ボタン（白長方形 200pt×100pt、文字は黒） */
+    #startBtn {
+      width: 200pt;
+      height: 100pt;
+      background: #fff;
+      color: #000;
+      border: none;
+      border-radius: 12px;
+      font-size: 20px;
+      font-weight: 700;
+      letter-spacing: .05em;
+      cursor: pointer;
+      box-shadow: 0 8px 24px rgba(255,255,255,.15);
+      transition: transform .05s ease, box-shadow .2s ease;
+      touch-action: manipulation;
+    }
+    #startBtn:active {
+      transform: scale(0.98);
+      box-shadow: 0 4px 12px rgba(255,255,255,.1);
+    }
+
+    /* カメラプレビュー用オーバーレイ */
+    .overlay {
+      position: fixed;
+      inset: 0;
+      background: rgba(0,0,0,.85);
+      display: none;            /* 起動前は非表示 */
+      align-items: center;
+      justify-content: center;
+      flex-direction: column;
+      gap: 12px;
+      z-index: 10;
+    }
+    video {
+      max-width: 92vw;
+      max-height: 72vh;
+      border-radius: 12px;
+      background: #000;
+    }
+    .bar {
+      width: 92vw;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      color: #fff;
+      font-size: 14px;
+    }
+    .closeBtn {
+      background: #fff;
+      color: #000;
+      border: none;
+      border-radius: 10px;
+      padding: 10px 16px;
+      font-weight: 700;
+      cursor: pointer;
+    }
+    .msg { color: #fff; opacity: .9; }
+  </style>
+</head>
+<body>
+  <div class="wrap">
+    <button id="startBtn" type="button" aria-label="利用開始">利用開始</button>
+  </div>
+
+  <!-- カメラのプレビュー（起動後に表示） -->
+  <div id="camOverlay" class="overlay" role="dialog" aria-modal="true" aria-label="カメラプレビュー">
+    <div class="bar">
+      <span class="msg" id="hint">カメラ起動中（外側カメラ優先）</span>
+      <button class="closeBtn" id="closeBtn" type="button">✕ 閉じる</button>
+    </div>
+    <video id="preview" autoplay playsinline muted></video>
+  </div>
+
+  <script>
+    const startBtn   = document.getElementById('startBtn');
+    const camOverlay = document.getElementById('camOverlay');
+    const closeBtn   = document.getElementById('closeBtn');
+    const videoEl    = document.getElementById('preview');
+    const hintEl     = document.getElementById('hint');
+
+    let currentStream = null;
+
+    async function startCamera() {
+      // iOS/iPadの外側カメラを優先
+      const constraints = {
+        video: {
+          facingMode: { ideal: "environment" }  // 背面カメラ推奨
+        },
+        audio: false
+      };
+
+      try {
+        // HTTPS or localhost でのみ動作する点に注意
+        const stream = await navigator.mediaDevices.getUserMedia(constraints);
+        currentStream = stream;
+
+        // プレビューにストリームを接続
+        videoEl.srcObject = stream;
+        camOverlay.style.display = 'flex';
+        hintEl.textContent = 'カメラ起動中（外側カメラ優先）';
+      } catch (err) {
+        console.error(err);
+        let msg = 'カメラを起動できませんでした。';
+        if (location.protocol !== 'https:' && location.hostname !== 'localhost') {
+          msg += '\n※HTTPS（または localhost）で開く必要があります。';
+        }
+        if (err && err.name === 'NotAllowedError') {
+          msg += '\n※ブラウザのカメラ権限を許可してください。';
+        }
+        alert(msg);
+      }
+    }
+
+    function stopCamera() {
+      if (currentStream) {
+        currentStream.getTracks().forEach(t => t.stop());
+        currentStream = null;
+      }
+      videoEl.srcObject = null;
+      camOverlay.style.display = 'none';
+    }
+
+    startBtn.addEventListener('click', startCamera);
+    closeBtn.addEventListener('click', stopCamera);
+
+    // ページ離脱時の後始末（カメラ停止）
+    window.addEventListener('pagehide', stopCamera);
+    window.addEventListener('beforeunload', stopCamera);
+  </script>
+</body>
+</html>
